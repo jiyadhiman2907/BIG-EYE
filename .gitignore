@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.DS_Store
+datasets/
+*.zip
+*.tar.gz
+runs/
+*.pt
+*.db
+*.sqlite3
+*.log
+*.bak
+assets/voice/
+test_images/
+app_backup_before_integration.py
