@@ -18,9 +18,17 @@ class VoiceAlerts:
         self.current_alert = None
 
         self.alert_files = {
-            "possible_prolonged_eye_closure": "eye_closure.wav",
             "possible_yawn": "possible_yawn.wav",
+            "possible_prolonged_eye_closure": "eye_closure.wav",
         }
+
+        # Yawning has higher priority.
+        self.alert_priority = {
+            "possible_yawn": 1,
+            "possible_prolonged_eye_closure": 2,
+        }
+
+        self.pending_alerts = []
 
     def play_alert(self, alert_type):
         if alert_type not in self.alert_files:
@@ -37,16 +45,31 @@ class VoiceAlerts:
             print("Audio playback is currently configured for macOS.")
             return False
 
-        # Don't restart the same alert unnecessarily.
+        self.update()
+
+        # Do not interrupt an alert that is already playing.
         if (
-            self.current_alert == alert_type
-            and self.current_process is not None
+            self.current_process is not None
             and self.current_process.poll() is None
         ):
+            if (
+                alert_type != self.current_alert
+                and alert_type not in self.pending_alerts
+            ):
+                self.pending_alerts.append(alert_type)
+
+                self.pending_alerts.sort(
+                    key=lambda alert: self.alert_priority[alert]
+                )
+
+                print(f"Queued voice alert: {alert_type}")
+
             return True
 
-        # A new behaviour takes priority over the current recording.
-        self._stop_current_audio()
+        return self._start_audio(alert_type)
+
+    def _start_audio(self, alert_type):
+        audio_path = self.audio_folder / self.alert_files[alert_type]
 
         try:
             self.current_process = subprocess.Popen(
@@ -54,40 +77,47 @@ class VoiceAlerts:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
             )
+
             self.current_alert = alert_type
+
             print(f"Playing voice alert: {alert_type}")
             return True
 
         except OSError as error:
             self.current_process = None
             self.current_alert = None
+
             print(f"Could not play alert: {error}")
             return False
 
-    def _stop_current_audio(self):
+    def update(self):
+        # Check whether the current recording has finished.
+        if (
+            self.current_process is not None
+            and self.current_process.poll() is not None
+        ):
+            print(f"Finished voice alert: {self.current_alert}")
+
+            self.current_process = None
+            self.current_alert = None
+
+        # Start the next queued alert after playback finishes.
+        if (
+            self.current_process is None
+            and self.pending_alerts
+        ):
+            next_alert = self.pending_alerts.pop(0)
+            self._start_audio(next_alert)
+
+    def close(self):
+        # Explicit application shutdown cleanup.
         if (
             self.current_process is not None
             and self.current_process.poll() is None
         ):
             self.current_process.terminate()
-
-            try:
-                self.current_process.wait(timeout=1)
-            except subprocess.TimeoutExpired:
-                self.current_process.kill()
-                self.current_process.wait()
+            self.current_process.wait()
 
         self.current_process = None
         self.current_alert = None
-
-    def update(self):
-        # Clear the current alert after its recording finishes.
-        if (
-            self.current_process is not None
-            and self.current_process.poll() is not None
-        ):
-            self.current_process = None
-            self.current_alert = None
-
-    def close(self):
-        self._stop_current_audio()
+        self.pending_alerts.clear()

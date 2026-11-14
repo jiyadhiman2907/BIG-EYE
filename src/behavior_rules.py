@@ -1,3 +1,4 @@
+
 import time
 
 
@@ -28,7 +29,6 @@ class BehaviorRules:
 
         alerts = []
 
-        # Reset behaviour timers if the face is not detected.
         if (
             not face_data
             or not face_data.get("face_detected", False)
@@ -40,7 +40,32 @@ class BehaviorRules:
         eye_ratio = face_data.get("eye_closure")
         mouth_ratio = face_data.get("mouth_opening")
 
-        # Rule 1: Prolonged eye closure.
+        # Rule 1: Sustained mouth opening (higher priority).
+        if mouth_ratio is not None:
+            if mouth_ratio > self.mouth_open_threshold:
+                if self.mouth_open_since is None:
+                    self.mouth_open_since = current_time
+
+                duration = current_time - self.mouth_open_since
+
+                cooldown_finished = (
+                    self.last_mouth_alert is None
+                    or current_time - self.last_mouth_alert
+                    >= self.alert_cooldown
+                )
+
+                if (
+                    duration >= self.mouth_open_duration
+                    and cooldown_finished
+                ):
+                    alerts.append("possible_yawn")
+                    self.last_mouth_alert = current_time
+            else:
+                self.mouth_open_since = None
+        else:
+            self.mouth_open_since = None
+
+        # Rule 2: Prolonged eye closure (lower priority).
         if eye_ratio is not None:
             if eye_ratio < self.eye_closed_threshold:
                 if self.eye_closed_since is None:
@@ -66,30 +91,5 @@ class BehaviorRules:
                 self.eye_closed_since = None
         else:
             self.eye_closed_since = None
-
-        # Rule 2: Sustained mouth opening.
-        if mouth_ratio is not None:
-            if mouth_ratio > self.mouth_open_threshold:
-                if self.mouth_open_since is None:
-                    self.mouth_open_since = current_time
-
-                duration = current_time - self.mouth_open_since
-
-                cooldown_finished = (
-                    self.last_mouth_alert is None
-                    or current_time - self.last_mouth_alert
-                    >= self.alert_cooldown
-                )
-
-                if (
-                    duration >= self.mouth_open_duration
-                    and cooldown_finished
-                ):
-                    alerts.append("possible_yawn")
-                    self.last_mouth_alert = current_time
-            else:
-                self.mouth_open_since = None
-        else:
-            self.mouth_open_since = None
 
         return alerts
