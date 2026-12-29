@@ -17,9 +17,10 @@ class VoiceAlerts:
         self.current_process = None
         self.current_alert = None
 
+        # AI-generated voice alerts
         self.alert_files = {
-            "possible_yawn": "possible_yawn.wav",
-            "possible_prolonged_eye_closure": "eye_closure.wav",
+            "possible_yawn": "sleepy.mp3",
+            "possible_prolonged_eye_closure": "wakeup.mp3",
         }
 
         # Yawning has higher priority.
@@ -91,7 +92,7 @@ class VoiceAlerts:
             return False
 
     def update(self):
-        # Check whether the current recording has finished.
+        # Check whether the current audio has finished.
         if (
             self.current_process is not None
             and self.current_process.poll() is not None
